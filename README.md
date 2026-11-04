@@ -21,3 +21,5 @@ For a few colleagues to test him. Type or use the microphone, and he answers by 
 ## Important
 
 Every number he gives is a starting point. Check it against your tooling vendor's data and your shop's approved process before cutting production parts. Do not share confidential part data or drawings.
+
+
