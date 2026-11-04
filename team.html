@@ -658,14 +658,19 @@ You are talking through a phone chat page, and your words are also read aloud. Y
   }
   async function askClaude(){
     if (PROXY && !cfg.claudeKey) return askProxy();
-    var r = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json", "x-api-key": cfg.claudeKey, "anthropic-version": "2023-06-01",
-        "anthropic-dangerous-direct-browser-access": "true"
-      },
-      body: JSON.stringify({model: CLAUDE_MODEL, max_tokens: 800, system: SYSTEM, messages: history})
-    });
+    var payload = JSON.stringify({model: CLAUDE_MODEL, max_tokens: 800, system: SYSTEM, messages: history});
+    function call(version){
+      return fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json", "x-api-key": cfg.claudeKey, "anthropic-version": version,
+          "anthropic-dangerous-direct-browser-access": "true"
+        },
+        body: payload
+      });
+    }
+    var r = await call("2026-10-21");
+    if (r.status === 401 || r.status === 400) { var r2 = await call("2023-06-01"); if (r2.ok || r.status === 401) r = r2; }
     if (!r.ok){ var b = ""; try { b = await r.text(); } catch(e) {} throw {status: r.status, body: b}; }
     var data = await r.json();
     return (data.content || []).filter(function(c){ return c.type === "text"; }).map(function(c){ return c.text; }).join("\n").trim();
@@ -707,7 +712,10 @@ You are talking through a phone chat page, and your words are also read aloud. Y
         else if (s === 413 || s === 400) msg = "This chat got too long. Tap New chat to start fresh.";
         else msg = "Mohammed could not answer just now. Try again in a minute.";
       }
-      else if (s === 401) msg = "Claude rejected your API key. Open Settings and check it.";
+      else if (s === 401){
+        var detail = ""; try { var j = JSON.parse(err.body || "{}"); detail = (j.error && j.error.message) || ""; } catch(e) {}
+        msg = "Claude rejected your API key. Open Settings and check it. (Key starts with " + String(cfg.claudeKey).slice(0, 11) + ", " + String(cfg.claudeKey).length + " characters." + (detail ? " Claude says: " + detail : "") + ")";
+      }
       else if (s === 429) msg = "Too many messages too fast, or your Claude credits ran out. Wait a minute and try again.";
       else if (s === 400 && err.body && /credit/i.test(err.body)) msg = "Your Claude account has no credits left. Add credits in the Anthropic console.";
       else if (s === 404) msg = "Claude could not find the model this app asks for. The app needs updating.";
