@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Key test</title>
+<style>
+body{font:17px/1.5 system-ui,sans-serif;margin:0;padding:20px;background:#111;color:#eee}
+input,button{font:inherit;width:100%;padding:14px;border-radius:10px;border:1px solid #444;background:#1c1c1c;color:#eee;margin:8px 0}
+button{background:#f2762b;color:#111;font-weight:700;border:0}
+pre{white-space:pre-wrap;word-break:break-word;background:#1c1c1c;padding:12px;border-radius:10px;font-size:14px}
+</style></head><body>
+<h2>Key test (page v1)</h2>
+<p>Paste your Claude key and tap Test. The key is not saved anywhere.</p>
+<input id="k" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste key">
+<button id="go">Test</button>
+<pre id="out">Waiting.</pre>
+<script>
+var out=document.getElementById("out");
+function line(t){ out.textContent += "\n" + t; }
+document.getElementById("go").onclick=async function(){
+  var k=document.getElementById("k").value.trim();
+  out.textContent="Key: "+k.slice(0,11)+"... , "+k.length+" characters";
+  if(!k){ line("No key pasted."); return; }
+  var body=JSON.stringify({model:"claude-sonnet-5-5",max_tokens:20,messages:[{role:"user",content:"Say hi in two words."}]});
+  var tests=[
+    ["A: x-api-key, version 2023-06-01",{"x-api-key":k,"anthropic-version":"2023-06-01"}],
+    ["B: x-api-key, version 2026-10-21",{"x-api-key":k,"anthropic-version":"2026-10-21"}],
+    ["C: Bearer, version 2026-10-21",{"authorization":"Bearer "+k,"anthropic-version":"2026-10-21"}],
+    ["D: Bearer, version 2023-06-01",{"authorization":"Bearer "+k,"anthropic-version":"2023-06-01"}]
+  ];
+  for(var i=0;i<tests.length;i++){
+    var h=Object.assign({"content-type":"application/json","anthropic-dangerous-direct-browser-access":"true"},tests[i][1]);
+    try{
+      var r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:h,body:body});
+      var t=await r.text();
+      line("\n"+tests[i][0]+"\nStatus "+r.status+"\n"+t.slice(0,300));
+    }catch(e){ line("\n"+tests[i][0]+"\nNetwork error: "+e.message); }
+  }
+  line("\nDone. Send me a screenshot of this box.");
+};
+</script></body></html>
