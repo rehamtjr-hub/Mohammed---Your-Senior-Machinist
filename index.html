@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
-<meta name="description" content="Mohammed is an AI character: a veteran aerospace machinist who answers shop-floor questions about 5-axis machining, materials, tooling, and metrology.">
+<meta name="description" content="Mohammed is an AI character: a veteran aerospace machinist who answers shop-floor questions about 5-axis machining, materials, tooling, and inspection.">
 <title>Mohammed - AI machinist</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -222,6 +222,7 @@ form{display:flex; gap:8px; align-items:flex-end}
   </footer>
 </div>
 
+<script src="config.js"></script>
 <script src="photo.js"></script>
 <script src="qa.js"></script>
 <script>
@@ -241,16 +242,8 @@ form{display:flex; gap:8px; align-items:flex-end}
 
   /* ---------- home topics ---------- */
   var topicsBox = $("topics");
-  var blurbs = {
-    "Hard steels and stainless":"Work hardening, 17-4PH, coolant, and chipped cutters.",
-    "Titanium and nickel alloys":"Heat, fire risk, Inconel, and tool life.",
-    "Aluminum and thin walls":"Distortion, built-up edge, and holding thin parts.",
-    "5-axis and Mastercam":"Tool axis, simulation, posts, and first runs.",
-    "Cutters and tooling":"Flutes, coatings, runout, and wear.",
-    "Workholding and setup":"Clamping, offsets, fixtures, and parts that move.",
-    "Inspection and metrology":"Laser tracker, arm, GD&T, Verisurf, first article.",
-    "Troubleshooting and safety":"Chatter, crashes, PPE, and honest limits."
-  };
+  var CFG = window.MOHAMMED_CONFIG || {};
+  var blurbs = CFG.blurbs || {};
   GROUPS.forEach(function(g){
     var n = QA.filter(function(x){ return x.g===g; }).length;
     var b = el("button","topic"); b.type="button";
@@ -276,8 +269,8 @@ form{display:flex; gap:8px; align-items:flex-end}
   })();
 
   /* ---------- live chat settings ---------- */
-  // Paste the Cloudflare Worker address between the quotes. Empty = live chat off.
-  var WORKER_URL = "";
+  // The Worker address lives in config.js. Empty = live chat off.
+  var WORKER_URL = CFG.workerUrl || "";
   var LIVE = !!WORKER_URL;
   var convo = [];          // conversation sent to Mohammed (last turns only)
   var busy = false;
