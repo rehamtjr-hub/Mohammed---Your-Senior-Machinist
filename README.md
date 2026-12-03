@@ -23,6 +23,7 @@ His picture is AI-generated. He is not a real person. This is a personal learnin
 | `photo.js` | Mohammed's picture |
 | `mohammed-prompt.md` | His full prompt. You can paste it as the first message in any Claude chat. |
 | `worker.js` | Cloudflare Worker that keeps the API keys secret and limits daily use |
+| `wrangler.toml` | Worker settings; Cloudflare deploys the Worker from this repo automatically |
 
 ## Important
 
