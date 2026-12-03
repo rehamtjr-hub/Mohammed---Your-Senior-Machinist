@@ -455,37 +455,53 @@ form{display:flex; gap:8px; align-items:flex-end}
       .then(function(){ busy = false; $("send").disabled = false; });
   }
 
-  /* ---------- microphone (visitor's device, free) ---------- */
-  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  var rec = null, listening = false;
-  function micOff(){ listening = false; $("mic").setAttribute("aria-pressed","false"); }
+  /* ---------- microphone: record, send to the Worker, Whisper turns it into text ---------- */
+  var recorder = null, chunks = [], recTimer = null, micStream = null;
+  var canRecord = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+  function micOff(){
+    $("mic").setAttribute("aria-pressed","false");
+    if (recTimer){ clearTimeout(recTimer); recTimer = null; }
+    if (micStream){ micStream.getTracks().forEach(function(t){ t.stop(); }); micStream = null; }
+  }
+  function sendAudio(blob){
+    if (!blob.size){ say("I didn't hear anything. Tap the mic and try again."); return; }
+    say("Mohammed is listening back...");
+    fetch(WORKER_URL.replace(/\/?$/, "/") + "stt", {method:"POST", headers:{"content-type": blob.type || "audio/mp4"}, body: blob})
+      .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
+      .then(function(res){
+        var t = res.ok && res.d.text ? res.d.text.trim() : "";
+        if (t){ say(""); liveAsk(t, true); return; }
+        if (res.d && res.d.error === "limit_stt") say("That's enough voice questions for today. Type your question instead.");
+        else if (res.ok) say("I didn't catch any words. Try again, a bit closer to the phone.");
+        else say("Voice didn't work this time (" + ((res.d && res.d.error) || "error") + "). Type your question instead.");
+      })
+      .catch(function(){ say("Couldn't send your voice. Check your connection and try again."); });
+  }
   $("mic").addEventListener("click", function(){
     if (!LIVE){ removePicker(); offline("", "The microphone is off along with live chat. Pick a ready question below."); return; }
-    if (!SR){ say("Voice input isn't supported in this browser. Type your question instead."); return; }
-    if (listening && rec){ rec.stop(); return; }
+    if (busy) return;
+    if (recorder && recorder.state === "recording"){ recorder.stop(); return; }
+    if (!canRecord){ say("Voice input isn't supported in this browser. Type your question instead."); return; }
     stopSpeaking();
-    rec = new SR(); rec.lang = "en-US"; rec.interimResults = true; rec.continuous = false;
-    var finalText = "";
-    rec.onresult = function(e){
-      var t = "";
-      for (var i=0; i<e.results.length; i++){ t += e.results[i][0].transcript; if (e.results[i].isFinal) finalText = t; }
-      input.value = t;
-    };
-    rec.onerror = function(e){
+    navigator.mediaDevices.getUserMedia({audio:true}).then(function(stream){
+      micStream = stream; chunks = [];
+      var type = ["audio/mp4","audio/webm;codecs=opus","audio/webm","audio/ogg"].filter(function(t){ return MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t); })[0];
+      try{ recorder = type ? new MediaRecorder(stream, {mimeType:type}) : new MediaRecorder(stream); }
+      catch(e){ recorder = new MediaRecorder(stream); }
+      recorder.ondataavailable = function(e){ if (e.data && e.data.size) chunks.push(e.data); };
+      recorder.onstop = function(){
+        var blob = new Blob(chunks, {type: recorder.mimeType || type || "audio/mp4"});
+        micOff(); recorder = null;
+        sendAudio(blob);
+      };
+      recorder.start();
+      $("mic").setAttribute("aria-pressed","true");
+      say("Listening... speak in English, then tap the mic again to send.");
+      recTimer = setTimeout(function(){ if (recorder && recorder.state === "recording") recorder.stop(); }, 30000);
+    }).catch(function(e){
       micOff();
-      var c = e && e.error;
-      if (c === "not-allowed") say("Allow the microphone for this site to talk to Mohammed.");
-      else if (c === "service-not-allowed") say("Turn on Dictation: Settings > General > Keyboard > Enable Dictation.");
-      else if (c === "no-speech") say("I didn't hear anything. Tap the mic and speak right away.");
-      else say("I didn't catch that (" + (c || "unknown") + "). Try again.");
-    };
-    rec.onend = function(){
-      micOff();
-      var t = (finalText || input.value).trim();
-      if (t){ input.value=""; say(""); liveAsk(t, true); }
-    };
-    listening = true; $("mic").setAttribute("aria-pressed","true"); say("Listening... speak in English.");
-    rec.start();
+      say(e && e.name === "NotAllowedError" ? "Allow the microphone for this site to talk to Mohammed." : "Couldn't open the microphone. Type your question instead.");
+    });
   });
 
   /* ---------- views ---------- */
