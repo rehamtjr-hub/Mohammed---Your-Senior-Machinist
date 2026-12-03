@@ -1,25 +1,29 @@
-# Mohammed
+# Mohammed v2
 
-Mohammed is an AI character: a veteran aerospace machinist who answers shop-floor questions about 5-axis machining, difficult materials, cutters, workholding, and inspection.
+Mohammed is an AI character: a senior aerospace machinist who answers shop-floor questions about machining, materials, heat treatment, tooling, workholding, inspection basics and shop safety.
 
 His picture is AI-generated. He is not a real person. This is a personal learning project and is not connected to any employer.
 
-## Public page (`index.html`)
+## What's new in v2
 
-Sixty questions in eight topics, each with a ready-written answer in Mohammed's voice. Visitors pick a question and read the answer. It is text only and costs nothing to run.
+- **Live chat for everyone.** Visitors can type or speak any machining question. The 60 ready answers are still there.
+- **Answers first, then asks.** He gives a full answer with his assumptions stated, then asks what would make it more exact.
+- **Honest.** When he doesn't know, he says so. He doesn't invent spec numbers or heat-treat values.
+- **Safety knowledge** for every machine type (mills, 3- to 5-axis centers, lathes, grinders, saws), based on OSHA, NIOSH, HSE, ISO and ANSI.
+- **Heat treatment and material specifications** for 69 alloys (AMS supply and process specs, temper codes, published nominal cycles).
+- **Better voice.** Cleaner speech, no symbols read aloud, long answers no longer cut off, and a voice picker.
 
-Live typing and the microphone are switched off. If a visitor tries them, Mohammed says so and suggests the closest questions.
+## Files
 
-## Team page (`team.html`)
-
-For a few colleagues to test him. Type or use the microphone, and he answers by text and, with an ElevenLabs key, by voice. It needs a Claude API key (and optionally an ElevenLabs key), entered under Settings. Keys stay in that browser. Do not link to this page from the public page.
-
-## Use his prompt for free
-
-`prompt.txt` holds his full prompt. Paste it as the first message in any Claude chat.
+| File | What it is |
+|---|---|
+| `index.html` | The public page |
+| `qa.js` | The 60 ready questions and answers |
+| `photo.js` | Mohammed's picture |
+| `mohammed-prompt.md` | His full prompt. You can paste it as the first message in any Claude chat. |
+| `worker.js` | Cloudflare Worker that keeps the API key secret and limits daily use |
+| `team.html` | Older test page (v1) |
 
 ## Important
 
-Every number he gives is a starting point. Check it against your tooling vendor's data and your shop's approved process before cutting production parts. Do not share confidential part data or drawings.
-
-
+Every number he gives is a starting point. Check it against your tooling vendor's data, the drawing, the governing specification and your shop's approved process before cutting production parts. Do not share confidential part data or drawings.
