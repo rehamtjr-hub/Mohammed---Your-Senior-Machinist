@@ -7,6 +7,7 @@
 //      Without it, the per-visitor daily limit is off (the prepaid $ cap still protects you).
 //   4. (Optional, for voice) Add a SECRET named ELEVENLABS_API_KEY.
 //      Without it, Mohammed answers in text only.
+//   5. Speech-to-text for the mic uses Cloudflare Workers AI (binding "AI" in wrangler.toml). No key needed.
 //
 // The prompt is read from GitHub Pages, so updating mohammed-prompt.md in the repo
 // updates Mohammed without touching this Worker (takes up to 10 minutes).
@@ -26,6 +27,9 @@ const VOICE_MODEL = "eleven_flash_v2_5"; // cheapest ElevenLabs model (half a cr
 const VOICE_PER_VISITOR_DAILY = 3;       // spoken replies per visitor per day (needs LIMITS)
 const VOICE_ALL_DAILY = 15;              // spoken replies for everyone per day (needs LIMITS)
 const VOICE_MAX_CHARS = 600;             // never send more than this to ElevenLabs
+const STT_MODEL = "@cf/openai/whisper-large-v3-turbo"; // Cloudflare Workers AI speech-to-text
+const STT_PER_VISITOR_DAILY = 30;        // mic recordings per visitor per day (needs LIMITS)
+const STT_MAX_BYTES = 3000000;           // about a minute of audio
 const VOICE_RULES = "VOICE MODE: The user asked this out loud and your answer will be spoken. " +
   "Reply like you're talking at the machine: 2 to 4 short sentences, under 70 words. " +
   "No lists, no bold, no symbols, no tables. Say units in words (inches per minute, surface feet per minute). " +
@@ -47,7 +51,7 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { headers: cors });
     if (request.method === "GET" && new URL(request.url).pathname === "/test") {
       // Health check: shows what is set up and whether Claude accepts the key. Never shows the keys.
-      const out = { anthropic_key_set: !!env.ANTHROPIC_API_KEY, elevenlabs_key_set: !!env.ELEVENLABS_API_KEY, kv_bound: !!env.LIMITS };
+      const out = { anthropic_key_set: !!env.ANTHROPIC_API_KEY, elevenlabs_key_set: !!env.ELEVENLABS_API_KEY, kv_bound: !!env.LIMITS, ai_bound: !!env.AI };
       try { out.prompt_status = (await fetch(PROMPT_URL)).status; } catch (e) { out.prompt_status = "error"; }
       if (env.ANTHROPIC_API_KEY) {
         out.key_prefix = env.ANTHROPIC_API_KEY.slice(0, 10) + "...";
@@ -67,6 +71,32 @@ export default {
     if (request.method === "GET") return reply({ ok: true, name: "Mohammed v2" }, 200);
     if (request.method !== "POST") return reply({ error: "post_only" }, 405);
     if (!okOrigin) return reply({ error: "forbidden" }, 403);
+
+    // Mic audio -> text (Cloudflare Workers AI Whisper)
+    if (new URL(request.url).pathname === "/stt") {
+      if (!env.AI) return reply({ error: "stt_not_configured" }, 500);
+      const day0 = new Date().toISOString().slice(0, 10);
+      const ip0 = request.headers.get("CF-Connecting-IP") || "unknown";
+      const kStt = `s:${day0}:${ip0}`;
+      let nStt = 0;
+      if (env.LIMITS) {
+        nStt = Number((await env.LIMITS.get(kStt)) || 0);
+        if (nStt >= STT_PER_VISITOR_DAILY) return reply({ error: "limit_stt" }, 429);
+      }
+      const bytes = new Uint8Array(await request.arrayBuffer());
+      if (!bytes.length) return reply({ error: "no_audio" }, 400);
+      if (bytes.length > STT_MAX_BYTES) return reply({ error: "audio_too_long" }, 413);
+      let bin = "";
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      try {
+        const out = await env.AI.run(STT_MODEL, { audio: btoa(bin), language: "en" });
+        if (env.LIMITS) ctx.waitUntil(env.LIMITS.put(kStt, String(nStt + 1), { expirationTtl: 172800 }).catch(() => {}));
+        return reply({ text: String((out && out.text) || "").trim() }, 200);
+      } catch (e) {
+        return reply({ error: "stt_failed", detail: String(e && e.message || e).slice(0, 200) }, 502);
+      }
+    }
+
     if (!env.ANTHROPIC_API_KEY) return reply({ error: "not_configured" }, 500);
 
     // Clean the conversation

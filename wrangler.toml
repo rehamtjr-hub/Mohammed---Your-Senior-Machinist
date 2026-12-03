@@ -9,5 +9,9 @@ workers_dev = true
 binding = "LIMITS"
 id = "283eac57cff54124a91c7f9b6cefca79"
 
+# Speech-to-text for the mic (Workers AI, free daily allowance)
+[ai]
+binding = "AI"
+
 # API keys are NOT here. They are saved as Secrets in the Cloudflare dashboard:
 #   ANTHROPIC_API_KEY, ELEVENLABS_API_KEY
