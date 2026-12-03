@@ -156,7 +156,6 @@ form{display:flex; gap:8px; align-items:flex-end}
 .bubble ul{margin:6px 0 6px 18px; padding:0}
 .bubble li{margin:3px 0}
 .thinking .bubble{opacity:.6}
-#voicesel{max-width:150px; min-width:0}
 #send:disabled{opacity:.5}
 </style>
 </head>
@@ -191,7 +190,7 @@ form{display:flex; gap:8px; align-items:flex-end}
     <div class="topics" id="topics"></div>
   </section>
 
-  <p class="fine">Mohammed is an AI character, and his picture is AI-generated. He is not a real person. The 60 ready answers are written in advance; live answers are AI-generated and can be wrong. He will tell you when he is not sure. Every number is a starting point: check it against your tooling vendor's data and your shop's approved process before cutting. This is a personal project and is not connected to any employer.</p>
+  <p class="fine">Mohammed is an AI character, and his picture is AI-generated. He is not a real person. The 60 ready answers are written in advance; live answers are AI-generated and can be wrong. He will tell you when he is not sure. Every number is a starting point: check it against your tooling vendor's data and your shop's approved process before cutting. Spoken replies use a voice by ElevenLabs. This is a personal project and is not connected to any employer.</p>
 </main>
 
 <div id="chatview" hidden>
@@ -202,7 +201,6 @@ form{display:flex; gap:8px; align-items:flex-end}
       <p>Shop expert · <span class="pill" id="livepill">Live chat: off</span></p>
     </div>
     <div class="tools">
-      <select class="tbtn" id="voicesel" hidden aria-label="Choose Mohammed's voice"></select>
       <button class="tbtn" id="back" type="button">Back</button>
     </div>
   </header>
@@ -275,92 +273,26 @@ form{display:flex; gap:8px; align-items:flex-end}
   var convo = [];          // conversation sent to Mohammed (last turns only)
   var busy = false;
 
-  /* ---------- voice (visitor's own device voice, free) ---------- */
-  var canSpeak = "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
-  var voice = null, voiceList = [];
-  var BAD_VOICES = /albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|fred|ralph|junior|grandpa|grandma|rocko|shelley|sandy|flo|eddy|reed/i;
-  var MALE = /daniel|arthur|aaron|alex|tom|evan|nathan|oliver|james|david|guy|davis|andrew|brian|christopher|eric|roger|ryan|thomas|lee|gordon|rishi|male/i;
-  function store(k, v){ try{ if (v===undefined) return localStorage.getItem(k); localStorage.setItem(k, v); }catch(e){ return null; } }
-  function rankVoice(v){
-    var s = 0, n = v.name;
-    if (/enhanced|premium|neural|natural|online/i.test(n)) s += 6;
-    if (MALE.test(n) && !/female/i.test(n)) s += 4;
-    if (/^en[-_](GB|US)/i.test(v.lang)) s += 2;
-    if (v.localService === false) s += 1;
-    return s;
-  }
-  function pickVoice(){
-    if (!canSpeak) return;
-    voiceList = speechSynthesis.getVoices().filter(function(v){ return /^en/i.test(v.lang) && !BAD_VOICES.test(v.name); });
-    voiceList.sort(function(a,b){ return rankVoice(b) - rankVoice(a); });
-    var saved = store("mohammed_voice");
-    voice = voiceList.filter(function(v){ return v.name===saved; })[0] || voiceList[0] || null;
-    fillVoiceMenu();
-  }
-  function fillVoiceMenu(){
-    var sel = $("voicesel"); if (!sel) return;
-    sel.innerHTML = "";
-    voiceList.slice(0, 25).forEach(function(v){
-      var o = el("option", null, v.name.replace(/\s*\(.*\)$/,"") + " · " + v.lang); o.value = v.name;
-      if (voice && v.name===voice.name) o.selected = true;
-      sel.appendChild(o);
-    });
-    sel.disabled = !voiceList.length; sel.hidden = !voiceList.length;
-  }
-  if (canSpeak){ pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
-
-  // Turn written shop text into something that sounds right out loud.
-  function speakable(t){
-    return t
-      .replace(/```[\s\S]*?```/g, " ")
-      .replace(/[*_#`>|]+/g, " ")
-      .replace(/^\s*[-•]\s+/gm, "")
-      .replace(/^\s*(\d+)\.\s+/gm, "$1, ")
-      .replace(/±/g, " plus or minus ")
-      .replace(/°\s?F\b/g, " degrees F").replace(/°\s?C\b/g, " degrees C").replace(/°/g, " degrees")
-      .replace(/(\d)\s?"/g, "$1 inch").replace(/(\d)\s?in\.(?=\s)/g, "$1 inch")
-      .replace(/(\d)\s?x\s?(\d)/gi, "$1 by $2")
-      .replace(/\bIPM\b/g, "inches per minute").replace(/\bIPT\b/g, "inches per tooth")
-      .replace(/\bIPR\b/g, "inches per rev").replace(/\bSFM\b/g, "surface feet per minute")
-      .replace(/\bRPM\b/g, "R P M").replace(/\bmm\/min\b/g, "millimeters per minute")
-      .replace(/\bm\/min\b/g, "meters per minute").replace(/\bmm\b/g, "millimeters")
-      .replace(/(\d+)-(\d+)\s?PH\b/g, "$1 $2 P H").replace(/\bPH\b/g, "P H")
-      .replace(/Ti-6Al-4V/g, "titanium six four").replace(/\bCNC\b/g, "C N C").replace(/\bFOD\b/g, "F O D")
-      .replace(/\be\.g\./gi, "for example").replace(/\bi\.e\./gi, "that is").replace(/\bvs\.?/gi, "versus")
-      .replace(/\bw\//g, "with ").replace(/\//g, " slash ")
-      .replace(/\s+/g, " ").trim();
-  }
-  // Short pieces, so long answers don't get cut off on phones.
-  function chunks(t){
-    var parts = t.match(/[^.!?;:]+[.!?;:]*\s*/g) || [t], out = [], cur = "";
-    parts.forEach(function(p){
-      if ((cur + p).length > 180 && cur){ out.push(cur.trim()); cur = ""; }
-      cur += p;
-    });
-    if (cur.trim()) out.push(cur.trim());
-    return out;
-  }
+  /* ---------- voice (ElevenLabs audio from the Worker, mic questions only) ---------- */
+  // One audio player, unlocked on the mic tap so phones allow it to play later.
+  var player = new Audio();
+  var SILENT = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+  function unlockAudio(){ try{ player.src = SILENT; var p = player.play(); if (p && p.catch) p.catch(function(){}); }catch(e){} }
   function stopSpeaking(){
-    if (canSpeak) speechSynthesis.cancel();
-    if (speakingBtn){ speakingBtn.setAttribute("aria-pressed","false"); speakingBtn.textContent="Listen"; speakingBtn=null; }
+    try{ player.pause(); }catch(e){}
+    if (speakingBtn){ speakingBtn.setAttribute("aria-pressed","false"); speakingBtn.textContent="Play voice"; speakingBtn=null; }
     $("portrait").classList.remove("speaking");
   }
-  function speak(text, btn){
+  function playAudio(b64, btn){
     if (speakingBtn === btn){ stopSpeaking(); return; }
     stopSpeaking();
-    if (!canSpeak){ btn.textContent="No audio on this device"; return; }
-    var list = chunks(speakable(text));
     speakingBtn = btn;
     btn.setAttribute("aria-pressed","true"); btn.textContent="Stop";
     $("portrait").classList.add("speaking");
-    list.forEach(function(part, i){
-      var u = new SpeechSynthesisUtterance(part);
-      if (voice){ u.voice = voice; u.lang = voice.lang; } else { u.lang = "en-US"; }
-      u.rate = 0.98; u.pitch = 1;
-      if (i === list.length - 1) u.onend = function(){ if (speakingBtn===btn) stopSpeaking(); };
-      u.onerror = function(e){ if (e && e.error==="interrupted") return; if (speakingBtn===btn) stopSpeaking(); };
-      speechSynthesis.speak(u);
-    });
+    player.onended = player.onerror = function(){ if (speakingBtn===btn) stopSpeaking(); };
+    player.src = "data:audio/mpeg;base64," + b64;
+    var p = player.play();
+    if (p && p.catch) p.catch(function(){ if (speakingBtn===btn) stopSpeaking(); say("Tap Play voice to hear Mohammed."); });
   }
 
   /* ---------- chat pieces ---------- */
@@ -389,14 +321,15 @@ form{display:flex; gap:8px; align-items:flex-end}
       var p = el("p"); inline(p, h ? "**" + h[1].replace(/\*\*/g,"") + "**" : line); box.appendChild(p);
     });
   }
-  function addHim(text, withListen){
+  function addHim(text, audio){
     var m=el("div","msg him"), b=el("div","bubble");
     render(b, text);
     m.appendChild(b);
-    if (withListen){
-      var l=el("button","listen","Listen"); l.type="button"; l.setAttribute("aria-pressed","false");
-      l.addEventListener("click", function(){ speak(text, l); });
+    if (audio){
+      var l=el("button","listen","Play voice"); l.type="button"; l.setAttribute("aria-pressed","false");
+      l.addEventListener("click", function(){ playAudio(audio, l); });
       m.appendChild(l);
+      m.playBtn = l;
     }
     log.appendChild(m);
     return m;
@@ -437,7 +370,7 @@ form{display:flex; gap:8px; align-items:flex-end}
     removePicker();
     addMe(x.q);
     var first = log.lastElementChild;
-    addHim(x.a, true);
+    addHim(x.a, null);
     remember("user", x.q); remember("assistant", x.a);
     addPicker();
     say("");
@@ -481,7 +414,7 @@ form{display:flex; gap:8px; align-items:flex-end}
   }
 
   /* ---------- live answer through the Worker ---------- */
-  function liveAsk(text){
+  function liveAsk(text, viaMic){
     if (busy) return;
     stopSpeaking();
     removePicker();
@@ -493,14 +426,16 @@ form{display:flex; gap:8px; align-items:flex-end}
     thinking.classList.add("thinking");
     say("Mohammed is typing...");
     scrollDown();
-    fetch(WORKER_URL, {method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({messages: convo})})
+    fetch(WORKER_URL, {method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({messages: convo, voice: !!viaMic})})
       .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, status:r.status, d:d}; }); })
       .then(function(res){
         thinking.remove();
         if (res.ok && res.d.text){
           remember("assistant", res.d.text);
-          var m = addHim(res.d.text, true);
+          var m = addHim(res.d.text, res.d.audio || null);
           say("");
+          if (res.d.audio && m.playBtn) playAudio(res.d.audio, m.playBtn);
+          else if (viaMic && res.d.voice === "limit") say("That's your 3 spoken answers for today. He'll answer in text until tomorrow.");
           log.scrollTop = m.offsetTop - log.offsetTop - 8;
           return;
         }
@@ -537,8 +472,9 @@ form{display:flex; gap:8px; align-items:flex-end}
     rec.onend = function(){
       micOff();
       var t = (finalText || input.value).trim();
-      if (t){ input.value=""; say(""); liveAsk(t); }
+      if (t){ input.value=""; say(""); liveAsk(t, true); }
     };
+    unlockAudio();
     listening = true; $("mic").setAttribute("aria-pressed","true"); say("Listening... speak in English.");
     rec.start();
   });
@@ -563,15 +499,6 @@ form{display:flex; gap:8px; align-items:flex-end}
   }
   $("openchat").addEventListener("click", function(){ openChat(null); });
   $("back").addEventListener("click", closeChat);
-  var vs = $("voicesel");
-  if (vs){
-    vs.addEventListener("change", function(){
-      voice = voiceList.filter(function(v){ return v.name===vs.value; })[0] || voice;
-      store("mohammed_voice", vs.value);
-      stopSpeaking();
-      if (canSpeak && voice){ var u=new SpeechSynthesisUtterance("Mohammed here. This is how I sound."); u.voice=voice; u.lang=voice.lang; speechSynthesis.speak(u); }
-    });
-  }
   $("livepill").textContent = LIVE ? "Live chat: on" : "Live chat: off";
   input.placeholder = LIVE ? "Ask about machining..." : "Ask Mohammed...";
 
