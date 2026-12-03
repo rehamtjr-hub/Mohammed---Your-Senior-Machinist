@@ -1,0 +1,13 @@
+# Cloudflare Worker settings for Mohammed (deployed automatically from this repo)
+name = "mohammed"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+# Daily question limits
+[[kv_namespaces]]
+binding = "LIMITS"
+id = "283eac57cff54124a91c7f9b6cefca79"
+
+# API keys are NOT here. They are saved as Secrets in the Cloudflare dashboard:
+#   ANTHROPIC_API_KEY, ELEVENLABS_API_KEY
