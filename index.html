@@ -277,7 +277,10 @@ form{display:flex; gap:8px; align-items:flex-end}
   // One audio player, unlocked on the mic tap so phones allow it to play later.
   var player = new Audio();
   var SILENT = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
-  function unlockAudio(){ try{ player.src = SILENT; var p = player.play(); if (p && p.catch) p.catch(function(){}); }catch(e){} }
+  var unlocked = false;
+  function unlockAudio(){ if (unlocked) return; unlocked = true; try{ player.src = SILENT; var p = player.play(); if (p && p.catch) p.catch(function(){}); }catch(e){} }
+  document.addEventListener("touchend", unlockAudio, {once:true});
+  document.addEventListener("click", unlockAudio, {once:true});
   function stopSpeaking(){
     try{ player.pause(); }catch(e){}
     if (speakingBtn){ speakingBtn.setAttribute("aria-pressed","false"); speakingBtn.textContent="Play voice"; speakingBtn=null; }
@@ -468,13 +471,19 @@ form{display:flex; gap:8px; align-items:flex-end}
       for (var i=0; i<e.results.length; i++){ t += e.results[i][0].transcript; if (e.results[i].isFinal) finalText = t; }
       input.value = t;
     };
-    rec.onerror = function(e){ micOff(); say(e.error==="not-allowed" ? "Allow the microphone for this site to talk to Mohammed." : "I didn't catch that. Try again."); };
+    rec.onerror = function(e){
+      micOff();
+      var c = e && e.error;
+      if (c === "not-allowed") say("Allow the microphone for this site to talk to Mohammed.");
+      else if (c === "service-not-allowed") say("Turn on Dictation: Settings > General > Keyboard > Enable Dictation.");
+      else if (c === "no-speech") say("I didn't hear anything. Tap the mic and speak right away.");
+      else say("I didn't catch that (" + (c || "unknown") + "). Try again.");
+    };
     rec.onend = function(){
       micOff();
       var t = (finalText || input.value).trim();
       if (t){ input.value=""; say(""); liveAsk(t, true); }
     };
-    unlockAudio();
     listening = true; $("mic").setAttribute("aria-pressed","true"); say("Listening... speak in English.");
     rec.start();
   });
