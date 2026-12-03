@@ -11,7 +11,7 @@ His picture is AI-generated. He is not a real person. This is a personal learnin
 - **Honest.** When he doesn't know, he says so. He doesn't invent spec numbers or heat-treat values.
 - **Safety knowledge** for every machine type (mills, 3- to 5-axis centers, lathes, grinders, saws), based on OSHA, NIOSH, HSE, ISO and ANSI.
 - **Heat treatment and material specifications** for 69 alloys (AMS supply and process specs, temper codes, published nominal cycles).
-- **Better voice.** Cleaner speech, no symbols read aloud, long answers no longer cut off, and a voice picker.
+- **Natural voice.** Ask with the microphone and he answers out loud in a short spoken reply (voice by ElevenLabs, 3 spoken replies per visitor per day).
 
 ## Files
 
@@ -22,7 +22,7 @@ His picture is AI-generated. He is not a real person. This is a personal learnin
 | `qa.js` | The 60 ready questions and answers |
 | `photo.js` | Mohammed's picture |
 | `mohammed-prompt.md` | His full prompt. You can paste it as the first message in any Claude chat. |
-| `worker.js` | Cloudflare Worker that keeps the API key secret and limits daily use |
+| `worker.js` | Cloudflare Worker that keeps the API keys secret and limits daily use |
 
 ## Important
 

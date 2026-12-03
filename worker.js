@@ -5,6 +5,8 @@
 //   2. Settings -> Variables and Secrets -> add a SECRET named ANTHROPIC_API_KEY.
 //   3. (Recommended) Create a KV namespace, then Settings -> Bindings -> KV -> name it LIMITS.
 //      Without it, the per-visitor daily limit is off (the prepaid $ cap still protects you).
+//   4. (Optional, for voice) Add a SECRET named ELEVENLABS_API_KEY.
+//      Without it, Mohammed answers in text only.
 //
 // The prompt is read from GitHub Pages, so updating mohammed-prompt.md in the repo
 // updates Mohammed without touching this Worker (takes up to 10 minutes).
@@ -17,6 +19,17 @@ const MAX_CHARS = 1200;       // longest question
 const MAX_TURNS = 10;         // messages of history sent
 const PER_VISITOR_DAILY = 20; // questions per visitor per day (needs LIMITS)
 const ALL_DAILY = 400;        // questions for everyone per day (needs LIMITS)
+
+// Voice (ElevenLabs). Only for questions asked with the microphone.
+const VOICE_ID = "nPczCjzI2devNBz1zQrb"; // ElevenLabs voice "Brian" (deep, calm). Change to any voice ID you like.
+const VOICE_MODEL = "eleven_flash_v2_5"; // cheapest ElevenLabs model (half a credit per character)
+const VOICE_PER_VISITOR_DAILY = 3;       // spoken replies per visitor per day (needs LIMITS)
+const VOICE_ALL_DAILY = 15;              // spoken replies for everyone per day (needs LIMITS)
+const VOICE_MAX_CHARS = 600;             // never send more than this to ElevenLabs
+const VOICE_RULES = "VOICE MODE: The user asked this out loud and your answer will be spoken. " +
+  "Reply like you're talking at the machine: 2 to 4 short sentences, under 70 words. " +
+  "No lists, no bold, no symbols, no tables. Say units in words (inches per minute, surface feet per minute). " +
+  "Same honesty and safety rules. If a full answer needs more detail, give the key point and tell them to type the question for the full breakdown.";
 
 export default {
   async fetch(request, env, ctx) {
@@ -51,9 +64,9 @@ export default {
     }
 
     // Daily limits (only if the LIMITS KV binding exists)
+    const day = new Date().toISOString().slice(0, 10);
+    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
     if (env.LIMITS) {
-      const day = new Date().toISOString().slice(0, 10);
-      const ip = request.headers.get("CF-Connecting-IP") || "unknown";
       const kUser = `u:${day}:${ip}`, kAll = `a:${day}`;
       const [u, a] = await Promise.all([env.LIMITS.get(kUser), env.LIMITS.get(kAll)]);
       const nUser = Number(u || 0), nAll = Number(a || 0);
@@ -63,6 +76,19 @@ export default {
         env.LIMITS.put(kUser, String(nUser + 1), { expirationTtl: 172800 }),
         env.LIMITS.put(kAll, String(nAll + 1), { expirationTtl: 172800 }),
       ]).catch(() => {}));
+    }
+
+    // Voice: only when asked with the mic, a key exists, and today's voice quota allows it
+    let voice = "off";
+    const kVoiceUser = `v:${day}:${ip}`, kVoiceAll = `va:${day}`;
+    let nVoiceUser = 0, nVoiceAll = 0;
+    if (body.voice === true && env.ELEVENLABS_API_KEY) {
+      voice = "on";
+      if (env.LIMITS) {
+        const [vu, va] = await Promise.all([env.LIMITS.get(kVoiceUser), env.LIMITS.get(kVoiceAll)]);
+        nVoiceUser = Number(vu || 0); nVoiceAll = Number(va || 0);
+        if (nVoiceUser >= VOICE_PER_VISITOR_DAILY || nVoiceAll >= VOICE_ALL_DAILY) voice = "limit";
+      }
     }
 
     // Mohammed's prompt from GitHub Pages (cached 10 minutes)
@@ -85,8 +111,9 @@ export default {
       },
       body: JSON.stringify({
         model: MODEL,
-        max_tokens: MAX_TOKENS,
-        system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
+        max_tokens: voice === "on" ? 300 : MAX_TOKENS,
+        system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }]
+          .concat(voice === "on" ? [{ type: "text", text: VOICE_RULES }] : []),
         messages: msgs,
       }),
     });
@@ -94,6 +121,29 @@ export default {
     if (!r.ok) return reply({ error: "upstream", status: r.status, type: (d.error && d.error.type) || "" }, 502);
     const text = (d.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim();
     if (!text) return reply({ error: "empty" }, 502);
-    return reply({ text }, 200);
+    if (voice !== "on") return reply({ text, voice }, 200);
+
+    // Speak it with ElevenLabs
+    try {
+      const spoken = text.replace(/[*_#`>|]/g, "").slice(0, VOICE_MAX_CHARS);
+      const t = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${VOICE_ID}?output_format=mp3_22050_32`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "xi-api-key": env.ELEVENLABS_API_KEY, "accept": "audio/mpeg" },
+        body: JSON.stringify({ text: spoken, model_id: VOICE_MODEL }),
+      });
+      if (!t.ok) return reply({ text, voice: "error", voice_status: t.status }, 200);
+      const bytes = new Uint8Array(await t.arrayBuffer());
+      let bin = "";
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      if (env.LIMITS) {
+        ctx.waitUntil(Promise.all([
+          env.LIMITS.put(kVoiceUser, String(nVoiceUser + 1), { expirationTtl: 172800 }),
+          env.LIMITS.put(kVoiceAll, String(nVoiceAll + 1), { expirationTtl: 172800 }),
+        ]).catch(() => {}));
+      }
+      return reply({ text, voice: "on", audio: btoa(bin) }, 200);
+    } catch {
+      return reply({ text, voice: "error" }, 200);
+    }
   },
 };
