@@ -1,7 +1,7 @@
 // Mohammed settings. Change things here; index.html reads this file.
 window.MOHAMMED_CONFIG = {
   // Cloudflare Worker address. Empty = live chat off.
-  workerUrl: "",
+  workerUrl: "https://mohammed.rehamtjr.workers.dev/",
 
   // Short line under each topic on the home page.
   blurbs: {
