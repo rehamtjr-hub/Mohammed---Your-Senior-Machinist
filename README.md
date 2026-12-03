@@ -18,11 +18,11 @@ His picture is AI-generated. He is not a real person. This is a personal learnin
 | File | What it is |
 |---|---|
 | `index.html` | The public page |
+| `config.js` | Settings: the Worker address and topic descriptions |
 | `qa.js` | The 60 ready questions and answers |
 | `photo.js` | Mohammed's picture |
 | `mohammed-prompt.md` | His full prompt. You can paste it as the first message in any Claude chat. |
 | `worker.js` | Cloudflare Worker that keeps the API key secret and limits daily use |
-| `team.html` | Older test page (v1) |
 
 ## Important
 
