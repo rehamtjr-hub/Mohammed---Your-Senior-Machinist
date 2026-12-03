@@ -45,6 +45,25 @@ export default {
       new Response(JSON.stringify(obj), { status, headers: { ...cors, "content-type": "application/json" } });
 
     if (request.method === "OPTIONS") return new Response(null, { headers: cors });
+    if (request.method === "GET" && new URL(request.url).pathname === "/test") {
+      // Health check: shows what is set up and whether Claude accepts the key. Never shows the keys.
+      const out = { anthropic_key_set: !!env.ANTHROPIC_API_KEY, elevenlabs_key_set: !!env.ELEVENLABS_API_KEY, kv_bound: !!env.LIMITS };
+      try { out.prompt_status = (await fetch(PROMPT_URL)).status; } catch (e) { out.prompt_status = "error"; }
+      if (env.ANTHROPIC_API_KEY) {
+        out.key_prefix = env.ANTHROPIC_API_KEY.slice(0, 10) + "...";
+        try {
+          const t = await fetch("https://api.anthropic.com/v1/messages", {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" },
+            body: JSON.stringify({ model: MODEL, max_tokens: 5, messages: [{ role: "user", content: "Say OK" }] }),
+          });
+          const j = await t.json().catch(() => ({}));
+          out.claude_status = t.status;
+          if (!t.ok) out.claude_error = j.error ? (j.error.type + ": " + String(j.error.message || "").slice(0, 200)) : "unknown";
+        } catch (e) { out.claude_status = "network_error"; }
+      }
+      return reply(out, 200);
+    }
     if (request.method === "GET") return reply({ ok: true, name: "Mohammed v2" }, 200);
     if (request.method !== "POST") return reply({ error: "post_only" }, 405);
     if (!okOrigin) return reply({ error: "forbidden" }, 403);
